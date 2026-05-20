@@ -162,15 +162,18 @@ Manager. Then push your local `.env` values into Secret Manager in one shot:
 ./scripts/secrets-bootstrap.sh
 ```
 
-This creates each secret if needed and adds a new version. At deploy time,
-`deploy-gce.sh` resolves each entry by calling
-`gcloud secrets versions access latest` and forwards the value as
-`--container-env`.
+This creates each secret if needed and adds a new version. It also grants
+`roles/secretmanager.secretAccessor` on each secret to the VM's service
+account (the value of `SERVICE_ACCOUNT` in `config.sh`, or the default
+compute SA when that's blank).
 
-**Caveat:** values resolved this way end up in the VM's instance metadata,
-which is readable by anyone with `compute.instances.get` on the project
-(typically project admins). If that's too loose for you, see
-[Tighter secret handling](#tighter-secret-handling) below.
+**How secrets reach the container:** values are *not* resolved at deploy
+time. `deploy-gce.sh` forwards each entry as
+`HERMES_SECRET_REF_<env-var>=<secret-name>`, and `entrypoint.sh` resolves it
+at container start by fetching an OAuth token from the VM's metadata server
+and calling the Secret Manager API. Resolved values never appear in instance
+metadata, and the only IAM principal that can read them is the VM's service
+account.
 
 ### 4. Build and push the image
 
@@ -217,22 +220,6 @@ To roll out a new image or change env vars, just edit and re-run:
 `deploy-gce.sh` notices the VM exists and uses `update-container` to swap the
 image and env in place. The persistent disk (and everything on it) is reused,
 so config, sessions, and cron survive the swap.
-
-### Tighter secret handling
-
-If putting resolved secrets in instance metadata isn't acceptable for your
-threat model, the canonical fix is:
-
-1. Remove the `SECRETS_MAP` block from `scripts/deploy-gce.sh` so resolved
-   values never touch metadata.
-2. Grant the VM's service account `roles/secretmanager.secretAccessor` on
-   each secret (`secrets-bootstrap.sh` already does this if you set
-   `SERVICE_ACCOUNT` in `config.sh`).
-3. Modify `entrypoint.sh` to fetch each secret at container start by hitting
-   the VM's metadata server for an OAuth token, then calling the Secret
-   Manager API.
-
-That's a real change — leaving it as a documented option rather than baked in.
 
 ---
 
