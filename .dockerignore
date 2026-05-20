@@ -1,0 +1,8 @@
+.git
+.gitignore
+.env
+data/
+README.md
+scripts/
+cloudbuild.yaml
+docker-compose.yml

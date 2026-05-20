@@ -1,0 +1,6 @@
+.env
+data/
+secrets.map
+scripts/secrets.map
+*.log
+.DS_Store
