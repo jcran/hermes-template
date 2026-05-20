@@ -1,0 +1,12 @@
+services:
+  hermes:
+    build: .
+    image: hermes-agent:local
+    container_name: hermes
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+    stdin_open: true
+    tty: true
