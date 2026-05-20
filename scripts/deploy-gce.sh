@@ -6,13 +6,12 @@
 # Env vars in the container come from two places:
 #   - $ENV_FILE (default: .env)  — plaintext, non-secret values
 #   - $SECRETS_MAP (default: scripts/secrets.map) — env-var=secret-name pairs
-#     resolved at deploy time via `gcloud secrets versions access latest`
-#
-# Both are forwarded via `--container-env`. The resolved secrets end up in the
-# VM's instance metadata, which is readable by any IAM principal with
-# `compute.instances.get` on this project — typically only project admins.
-# For a stricter posture, fetch from inside the container using the VM's
-# service account + Secret Manager IAM instead.
+#     forwarded to the container as HERMES_SECRET_REF_<env-var>=<secret-name>.
+#     entrypoint.sh resolves each one at container start by hitting the GCE
+#     metadata server for an OAuth token and calling the Secret Manager API,
+#     so secret values never appear in instance metadata. The VM's service
+#     account must have roles/secretmanager.secretAccessor on each referenced
+#     secret — secrets-bootstrap.sh handles that grant.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/config.sh
@@ -37,10 +36,7 @@ if [[ -f "$SECRETS_MAP" ]]; then
             echo "Skipping malformed line in $SECRETS_MAP: $line" >&2
             continue
         fi
-        echo "Resolving $env_name from secret $secret_name..."
-        value="$(gcloud secrets versions access latest \
-            --project "$PROJECT_ID" --secret "$secret_name")"
-        CONTAINER_ENV_ARGS+=(--container-env "${env_name}=${value}")
+        CONTAINER_ENV_ARGS+=(--container-env "HERMES_SECRET_REF_${env_name}=${secret_name}")
     done < "$SECRETS_MAP"
 fi
 

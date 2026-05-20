@@ -43,19 +43,22 @@ while IFS= read -r line; do
         --project "$PROJECT_ID" --data-file=-
 done < "$SECRETS_MAP"
 
-if [[ -n "${SERVICE_ACCOUNT:-}" ]]; then
-    echo "Granting roles/secretmanager.secretAccessor to $SERVICE_ACCOUNT on listed secrets..."
-    while IFS= read -r line; do
-        line="${line%%#*}"
-        line="$(echo "$line" | tr -d '[:space:]')"
-        [[ -z "$line" ]] && continue
-        secret_name="${line#*=}"
-        [[ -z "$secret_name" ]] && continue
-        gcloud secrets add-iam-policy-binding "$secret_name" \
-            --project "$PROJECT_ID" \
-            --member "serviceAccount:${SERVICE_ACCOUNT}" \
-            --role roles/secretmanager.secretAccessor >/dev/null
-    done < "$SECRETS_MAP"
+target_sa="${SERVICE_ACCOUNT:-}"
+if [[ -z "$target_sa" ]]; then
+    project_number="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+    target_sa="${project_number}-compute@developer.gserviceaccount.com"
 fi
+echo "Granting roles/secretmanager.secretAccessor to $target_sa on listed secrets..."
+while IFS= read -r line; do
+    line="${line%%#*}"
+    line="$(echo "$line" | tr -d '[:space:]')"
+    [[ -z "$line" ]] && continue
+    secret_name="${line#*=}"
+    [[ -z "$secret_name" ]] && continue
+    gcloud secrets add-iam-policy-binding "$secret_name" \
+        --project "$PROJECT_ID" \
+        --member "serviceAccount:${target_sa}" \
+        --role roles/secretmanager.secretAccessor >/dev/null
+done < "$SECRETS_MAP"
 
 echo "Done."
